@@ -1,176 +1,147 @@
-
-#importing data1
 library(tidyverse)
-setwd("C:/Users/gisele/Desktop/Introduction to Data Science")
-file<-read_csv("MN-DS-news-classification.csv")#News Category Dataset
-
-#importing data2
-raw_data <- readLines("News_Category_Dataset_v3.json")#The Multilabled News Dataset
-raw_data_cleaned <- paste(raw_data, collapse = "")#combine the all line and ensure no separator
-raw_data_cleaned <- gsub("\\}\\{", "},{", raw_data_cleaned) #ensure the data separte by "}{"
-raw_data_cleaned <- paste("[", raw_data_cleaned, "]", sep = "")#wrapping the json data
-
 library(jsonlite)
-file2 <- fromJSON(raw_data_cleaned)
-
-sum(is.na(file))
-sum(is.na(file2))
-
 library(tm)
 library(glmnet)
-#convert into corpus
-#file1
-corpus<-Corpus(VectorSource(file$title))
-summary(corpus)
-class(corpus)
-
-#file2
-corpus2<-Corpus(VectorSource(file2$headline))
-summary(corpus2)
-
-#binomial classification
-binomial<-c(as.list(corpus),as.list(corpus2))#list
-binomial_corpus<-Corpus(VectorSource(binomial))#corpus
-
-label<-replicate(length(corpus),"file1"); label2<-replicate(length(corpus2),"file2")#character
-lable_binomial<-c(label,label2)
-length(binomial) == length(lable_binomial)
-
-#data cleaning
-cleaned_binomial<-tm_map(binomial_corpus,tolower)
-cleaned_binomial<-tm_map(cleaned_binomial,removePunctuation)
-cleaned_binomial<-tm_map(cleaned_binomial,removeWords,stopwords('en'))
-cleaned_binomial<-tm_map(cleaned_binomial,stemDocument) #corpus
-
-
-tokens <- Boost_tokenizer(binomial)#character
-clean_tokens<-removePunctuation(tokens)
-clean_tokens<-tolower(clean_tokens)
-stops<-stopwords('en')
-clean_tokens<-removeWords(clean_tokens,stops)
-#class(tokens) #character
-
-
-# Document-Term Matrix
-binomial_dtm <- DocumentTermMatrix(cleaned_binomial)
-class(binomial_dtm)
-
-
-# frequency
 library(jiebaR)
 library(dplyr)
-wordfreqs<-jiebaR::freq(clean_tokens)
-wordfreqs <- dplyr::arrange(wordfreqs, -freq)#sort
-wordfreqs
-
 library(wordcloud2)
-wordcloud2(wordfreqs[1:200,], 
-           size = 50,
-           fontFamily = 'Segoe UI',
-           fontWeight = 'bold',
-           color = 'random-dark',
-           backgroundColor = "white",
-           minRotation = -pi/4,
-           maxRotation = pi/4,
-           rotateRatio = 0.4,
-           shape = "circle"
-)#wordcloud
-
-
-#LDA model
 library(topicmodels)
 library(slam)
-empty_docs <- slam::row_sums(binomial_dtm) > 0
-binomial_dtm_cleaned <- binomial_dtm[empty_docs, ] #dele empty doc
-lda <- LDA(binomial_dtm_cleaned, k = 5)
-terms(lda, 10)#topic
+library(cluster)
+library(ggplot2)
+#importing data
+setwd("C:/Users/gisele/Desktop/Introduction to Data Science")
+json <- readLines("News_Category_Dataset_v3.json") %>%
+  paste(collapse = "") %>%
+  gsub("\\}\\{", "},{", .) %>% #ensure the data separte by "}{"
+  paste("[",., "]", sep = "") 
+raw_df <- fromJSON(json) #wrapping the json data to dataframe
 
- 
-#file1
-tokens1 <- Boost_tokenizer(corpus)
-clean_tokens1<-removePunctuation(tokens1)
-clean_tokens1<-tolower(clean_tokens1)
-stops<-stopwords('en')
-clean_tokens1<-removeWords(clean_tokens1,stops)
+length(unique(raw_df$category))
 
-wordfreqs1<-jiebaR::freq(clean_tokens1)
-wordfreqs1<-dplyr::arrange(wordfreqs1, -freq)#sort
-wordfreqs1
+sum(is.na(raw_df))
+#######WORDCLOUD OF TOP 3 CATEGORIES########################################
+politics_df <- raw_df %>% filter(category == "POLITICS")
+politics_corpus <- Corpus(VectorSource(politics_df$headline)) #convert into corpus
+#data cleaning
+custom_stops <- read_lines("stopwords_list.txt")
+politics_corpus_clean <- politics_corpus %>%
+  tm_map(tolower) %>% tm_map(stripWhitespace) %>% tm_map(removePunctuation) %>%
+  tm_map(removeWords, c(stopwords('en'), custom_stops)) %>% tm_map(stemDocument)
 
-
-wordcloud2(wordfreqs1[1:200,], 
-           size = 50,
+politics_tokens <- Boost_tokenizer(politics_corpus_clean)#class: character
+politics_tokens <- removePunctuation(politics_tokens) #clean again
+# word frequency
+politics_wordfreqs <- jiebaR::freq(politics_tokens)
+politics_wordfreqs <- dplyr::arrange(politics_wordfreqs, -freq)#sort
+politics_wordfreqs[1:200,]
+wordcloud2(politics_wordfreqs[1:50,], size = 0.5, 
            fontFamily = 'Segoe UI',
            fontWeight = 'bold',
            color = 'random-dark',
            backgroundColor = "white",
            minRotation = -pi/4,
            maxRotation = pi/4,
-           rotateRatio = 0.4,
-           shape = "circle"
-)#wordcloud
+           rotateRatio = 0.4)#wordcloud
+##########################################################################
+wellness_df <- raw_df %>% filter(category == "WELLNESS")
+wellness_corpus <- Corpus(VectorSource(wellness_df$headline)) #convert into corpus
 
-cleaned_corpus1<-tm_map(corpus,tolower)
-cleaned_corpus1<-tm_map(cleaned_corpus1,removePunctuation)
-cleaned_corpus1<-tm_map(cleaned_corpus1,removeWords,stopwords('en'))
-cleaned_corpus1<-tm_map(cleaned_corpus1,stemDocument) #corpus
-dtm1 <- DocumentTermMatrix(cleaned_corpus1)
+#data cleaning
+wellness_corpus_clean <- wellness_corpus %>%
+  tm_map(tolower) %>% tm_map(stripWhitespace) %>% tm_map(removePunctuation) %>% 
+  tm_map(removeWords, c(stopwords('en'), custom_stops)) %>% tm_map(stemDocument)
 
-#LDA model
-empty_docs <- slam::row_sums(binomial_dtm) > 0
+wellness_tokens <- Boost_tokenizer(wellness_corpus_clean)#class: character
+wellness_tokens <- removePunctuation(wellness_tokens) #clean again
 
-binomial_dtm_cleaned <- binomial_dtm[empty_docs, ]
-dtm1_cleaned <- dtm1[!empty_docs, ] #dele empty doc
-lda1 <- LDA(dtm1_cleaned, k = 17)
-terms(lda1, 10)#topic
-
-#file2
-tokens2 <- Boost_tokenizer(corpus2)
-clean_tokens2<-removePunctuation(tokens2)
-clean_tokens2<-tolower(clean_tokens2)
-stops<-stopwords('en')
-clean_tokens2<-removeWords(clean_tokens2,stops)
-
-wordfreqs2<-jiebaR::freq(clean_tokens2)
-wordfreqs2<-dplyr::arrange(wordfreqs2, -freq)#sort
-wordfreqs2
-
-wordcloud2(wordfreqs2[1:200,], 
-           size = 50,
+# word frequency
+wellness_wordfreqs <- jiebaR::freq(wellness_tokens)
+wellness_wordfreqs <- dplyr::arrange(wellness_wordfreqs, -freq)#sort
+wordcloud2(wellness_wordfreqs[1:50,], size = 0.5, 
            fontFamily = 'Segoe UI',
            fontWeight = 'bold',
            color = 'random-dark',
            backgroundColor = "white",
            minRotation = -pi/4,
            maxRotation = pi/4,
-           rotateRatio = 0.4,
-           shape = "circle"
-)#wordcloud
+           rotateRatio = 0.4)
+##################################################################################
+entertainment_df <- raw_df %>% filter(category == "ENTERTAINMENT")
+entertainment_corpus <- Corpus(VectorSource(entertainment_df$headline)) #convert into corpus
 
-cleaned_corpus2<-tm_map(corpus2,tolower)
-cleaned_corpus2<-tm_map(cleaned_corpus2,removePunctuation)
-cleaned_corpus2<-tm_map(cleaned_corpus2,removeWords,stopwords('en'))
-cleaned_corpus2<-tm_map(cleaned_corpus2,stemDocument) #corpus
-dtm2 <- DocumentTermMatrix(cleaned_corpus2)
+#data cleaning
+entertainment_corpus_clean <- entertainment_corpus %>%
+  tm_map(tolower) %>% tm_map(stripWhitespace) %>% tm_map(removePunctuation) %>% 
+  tm_map(removeWords, c(stopwords('en'), custom_stops)) %>% tm_map(stemDocument)
+
+entertainment_tokens <- Boost_tokenizer(entertainment_corpus_clean)#class: character
+entertainment_tokens <- removePunctuation(entertainment_tokens) #clean again
+
+# word frequency
+entertainment_wordfreqs <- jiebaR::freq(entertainment_tokens)
+entertainment_wordfreqs <- dplyr::arrange(entertainment_wordfreqs, -freq)#sort
+wordcloud2(entertainment_wordfreqs[1:50,], size = 0.5, 
+           fontFamily = 'Segoe UI',
+           fontWeight = 'bold',
+           color = 'random-dark',
+           backgroundColor = "white",
+           minRotation = -pi/4,
+           maxRotation = pi/4,
+           rotateRatio = 0.4)
+####################################################################################
+####################################################################################
+#News Category Dataset
+csv <-read_csv("MN-DS-news-classification.csv")
+csv_corpus<-Corpus(VectorSource(csv$title))
+
+custom_stops <- read_lines("stopwords_list.txt")
+
+csv_corpus_clean <- csv_corpus %>%
+  tm_map(tolower) %>% tm_map(stripWhitespace) %>% tm_map(removePunctuation) %>%
+  tm_map(removeWords, c(stopwords('en'), custom_stops)) %>% tm_map(stemDocument)
+
+csv_tokens <- Boost_tokenizer(csv_corpus_clean)
+csv_tokens <- gsub("[^[:alpha:]]", "", csv_tokens) #remove 
+
+csv_dtm <- DocumentTermMatrix(csv_tokens)# class: Document-Term Matrix
+
+empty_docs <- slam::row_sums(csv_dtm) > 0 
+
+csv_dtm_clean <- csv_dtm[empty_docs, ] #dele empty doc
 
 #clustering
-library(cluster)
-corpus2_cate<-Corpus(VectorSource(file2$category))
+#data cleaning
+corpus2_cate<-Corpus(VectorSource(raw_df$category))
 corpus2_cate_clean <- tm_map(corpus2_cate, content_transformer(tolower))  
 corpus2_cate_clean <- tm_map(corpus2_cate_clean, removePunctuation)      
-corpus2_cate_clean <- tm_map(corpus2_cate_clean, removeWords, stopwords("en")) 
+corpus2_cate_clean <- tm_map(corpus2_cate_clean, removeWords, c(stopwords("en"), custom_stops)) 
 corpus2_cate_clean <- tm_map(corpus2_cate_clean, stripWhitespace)
 dtm2_cate<-DocumentTermMatrix(corpus2_cate_clean)
 
-k <- kmeans(as.matrix(dtm2_cate), centers = 4)
+wcss <- c()
+for (i in 1:10) {
+  kmodel <- kmeans(as.matrix(dtm2_cate), centers = i, nstart = 5)
+  wcss[i] <- kmodel$tot.withinss
+}
+plot(1:10, wcss, type = "b", xlab = "Number of Clusters", ylab = "WCSS")
+
+k <- kmeans(as.matrix(dtm2_cate), centers = 8,nstart = 20)
 summary(k)
-cluster_labels <- k$cluster
-library(ggplot2)
 
-pca <- prcomp(as.matrix(dtm2_cate), scale. = TRUE)
-pca_data <- data.frame(pca$x)
+#cluster_labels <- k$cluster
 
-ggplot(pca_data, aes(PC1, PC2, color = factor(cluster_labels))) +
-  geom_point() +
-  labs(title = "K-means Clustering of categories of News from HuffPost")
+#pca <- prcomp(as.matrix(dtm2_cate), scale. = TRUE)
+#pca_data <- data.frame(pca$x)
+
+#ggplot(pca_data, aes(PC1, PC2, color = factor(cluster_labels))) +
+# geom_point() +
+# labs(title = "K-means Clustering of categories of News from HuffPost")
+
+#LDA model
+csv_dtm_clean <- csv_dtm_clean[slam::row_sums(csv_dtm_clean) > 0, ]
+lda <- LDA(csv_dtm_clean, k = 8, control = list(seed = 1234))
+terms(lda, 10)#topic
+
+
 
